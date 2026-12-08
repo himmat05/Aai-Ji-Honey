@@ -254,6 +254,8 @@ const OrderModal = ({ product = null, initialQuantity = 1, isCartCheckout = fals
                       quantity: i.quantity,
                       totalprice: i.itemSubtotal,
                       flavour: i.flavour,
+                      weight: i.weight ?? null,
+                      weightUnit: i.weightUnit || 'g',
                       image: i.image,
                     }))
                   : [
@@ -265,6 +267,8 @@ const OrderModal = ({ product = null, initialQuantity = 1, isCartCheckout = fals
                         quantity: parseInt(formData.quantity, 10),
                         totalprice: singleItemSubtotal,
                         flavour: activeProduct.flavour,
+                        weight: activeProduct.weight ?? null,
+                        weightUnit: activeProduct.weightUnit || 'g',
                         image: activeProduct.image,
                       },
                     ],
@@ -273,6 +277,7 @@ const OrderModal = ({ product = null, initialQuantity = 1, isCartCheckout = fals
                       name: `Cart Checkout (${cart.itemCount} Jars)`,
                       totalprice: totalPayable,
                       itemsCount: cart.itemCount,
+                      flavour: Array.from(new Set(cartItems.map((i) => i.flavour).filter(Boolean))).join(', '),
                     }
                   : {
                       id: activeProduct._id || activeProduct.id,
@@ -281,6 +286,8 @@ const OrderModal = ({ product = null, initialQuantity = 1, isCartCheckout = fals
                       totalprice: totalPayable,
                       image: activeProduct.image,
                       flavour: activeProduct.flavour,
+                      weight: activeProduct.weight ?? null,
+                      weightUnit: activeProduct.weightUnit || 'g',
                       coupon: buyNowCoupon?.code || null,
                       couponDiscount: buyNowCoupon?.discount || 0,
                     },
@@ -375,9 +382,11 @@ const OrderModal = ({ product = null, initialQuantity = 1, isCartCheckout = fals
               </div>
               <div className="max-h-28 overflow-y-auto space-y-1.5 pr-1 divide-y divide-amber-100">
                 {cartItems.map((item) => (
-                  <div key={item.productId} className="pt-1.5 first:pt-0 flex items-center justify-between text-xs">
-                    <span className="text-amber-950 font-bold truncate max-w-[220px]">
+                  <div key={item.productId} className="pt-1.5 first:pt-0 flex items-center justify-between text-xs gap-2">
+                    <span className="text-amber-950 font-bold truncate max-w-[240px]">
                       {item.quantity} × {item.name}
+                      {item.flavour ? ` (${item.flavour})` : ''}
+                      {item.weight ? ` • ${item.weight}${item.weightUnit || 'g'}` : ''}
                     </span>
                     <span className="font-black text-amber-950">
                       ₹{item.itemSubtotal}
@@ -394,9 +403,16 @@ const OrderModal = ({ product = null, initialQuantity = 1, isCartCheckout = fals
                 className="w-16 h-16 object-contain rounded-xl bg-white p-1 border border-amber-200/80 shadow-xs flex-shrink-0"
               />
               <div className="flex-1 min-w-0">
-                <span className="px-2 py-0.5 rounded-full bg-amber-600 text-white text-[10px] font-black uppercase tracking-wider shadow-xs">
-                  🌼 {activeProduct.flavour || 'Raw Blossom'}
-                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="px-2 py-0.5 rounded-full bg-amber-600 text-white text-[10px] font-black uppercase tracking-wider shadow-xs">
+                    🌼 {activeProduct.flavour || 'Raw Blossom'}
+                  </span>
+                  {activeProduct.weight && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-950 border border-amber-300 text-[10px] font-black shadow-xs">
+                      ⚖️ {activeProduct.weight}{activeProduct.weightUnit || 'g'} Jar
+                    </span>
+                  )}
+                </div>
                 <h3 className="font-black text-amber-950 text-sm line-clamp-1 mt-1">
                   {activeProduct.name}
                 </h3>

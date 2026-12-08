@@ -18,7 +18,7 @@ const createRazorpayOrder = async (productId, quantity = 1) => {
 
   // Query product directly from NeonDB to guarantee price integrity
   const productResult = await db.query(
-    'SELECT id, name, price, image, flavour FROM products WHERE id = $1',
+    'SELECT id, name, price, image, flavour, weight::float AS weight, COALESCE(weight_unit, \'g\') AS "weightUnit" FROM products WHERE id = $1',
     [productId]
   );
 
@@ -57,6 +57,8 @@ const createRazorpayOrder = async (productId, quantity = 1) => {
       totalPrice: unitPrice * cleanQuantity,
       image: product.image,
       flavour: product.flavour,
+      weight: product.weight !== null && product.weight !== undefined ? parseFloat(product.weight) : null,
+      weightUnit: product.weightUnit || 'g',
     },
     quantity: cleanQuantity,
   };

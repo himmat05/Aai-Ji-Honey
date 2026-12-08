@@ -104,6 +104,7 @@ const verifyPayment = async (req, res, next) => {
         address: stripHtml(orderDetails.address).slice(0, 500),
         quantity: Math.max(1, Math.min(100, parseInt(orderDetails.quantity, 10) || 1)),
         product: typeof orderDetails.product === 'object' && orderDetails.product !== null ? orderDetails.product : {},
+        items: Array.isArray(orderDetails.items) ? orderDetails.items : null,
         paymentId: stripHtml(razorpay_payment_id).slice(0, 100),
         status: 'Processing', // Verified paid order ready for processing
         userId: resolvedUserId,
@@ -114,7 +115,11 @@ const verifyPayment = async (req, res, next) => {
       // Notify admin asynchronously about new verified paid order
       notifyAdminNewOrder({
         order: savedOrder,
-        items: Array.isArray(orderDetails.items) ? orderDetails.items : null,
+        items: Array.isArray(savedOrder?.product?.items)
+          ? savedOrder.product.items
+          : Array.isArray(orderDetails.items)
+          ? orderDetails.items
+          : null,
         coupon: orderDetails.coupon || cleanOrderData.product?.coupon || null,
         couponDiscount: orderDetails.couponDiscount || cleanOrderData.product?.couponDiscount || 0,
       }).catch((e) => console.warn('Admin payment order alert warning:', e.message));

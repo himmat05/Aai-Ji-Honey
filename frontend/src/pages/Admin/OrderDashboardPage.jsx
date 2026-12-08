@@ -4,7 +4,7 @@ import { toast } from 'react-toastify';
 import { orderApi } from '../../api/orderApi';
 import { messageApi } from '../../api/messageApi';
 import { printTaxInvoice } from '../../utils/invoicePrinter';
-import { formatDate } from '../../utils/formatters';
+import { formatDate, getOrderProductMeta, parseProductWeight } from '../../utils/formatters';
 import GalleryManagementSection from './components/GalleryManagementSection';
 import TeamManagementSection from './components/TeamManagementSection';
 import CouponManagementSection from './components/CouponManagementSection';
@@ -235,9 +235,8 @@ const OrderDashboardPage = () => {
     const pending = orders.filter((order) => order.status !== 'Completed');
     const completed = orders.filter((order) => order.status === 'Completed');
     const revenue = completed.reduce((sum, order) => {
-      const price = order.product?.price || 0;
-      const qty = order.quantity || 1;
-      return sum + price * qty;
+      const meta = getOrderProductMeta(order);
+      return sum + (meta.subtotalBilled || 0);
     }, 0);
 
     const result = orders.filter((order) => {
@@ -257,11 +256,14 @@ const OrderDashboardPage = () => {
       // 3. Search Filter
       if (orderSearch.trim()) {
         const q = orderSearch.toLowerCase().trim();
+        const meta = getOrderProductMeta(order);
         const invoice = (order.invoiceNumber || '').toLowerCase();
         const name = (order.name || '').toLowerCase();
         const mobile = (order.mobile || '').toLowerCase();
         const email = (order.email || '').toLowerCase();
         const prodName = (order.product?.name || '').toLowerCase();
+        const flavourText = (meta.flavour || '').toLowerCase();
+        const weightText = `${meta.jarWeightLabel} ${meta.totalWeightLabel}`.toLowerCase();
         const address = (order.address || '').toLowerCase();
         const payment = (order.paymentId || '').toLowerCase();
         const matches =
@@ -270,6 +272,8 @@ const OrderDashboardPage = () => {
           email.includes(q) ||
           invoice.includes(q) ||
           prodName.includes(q) ||
+          flavourText.includes(q) ||
+          weightText.includes(q) ||
           address.includes(q) ||
           payment.includes(q);
         if (!matches) return false;
@@ -284,13 +288,13 @@ const OrderDashboardPage = () => {
         return new Date(a.createdAt || 0) - new Date(b.createdAt || 0);
       }
       if (orderSortBy === 'amount_desc') {
-        const totalA = (a.product?.price || 0) * (a.quantity || 1);
-        const totalB = (b.product?.price || 0) * (b.quantity || 1);
+        const totalA = getOrderProductMeta(a).subtotalBilled || 0;
+        const totalB = getOrderProductMeta(b).subtotalBilled || 0;
         return totalB - totalA;
       }
       if (orderSortBy === 'amount_asc') {
-        const totalA = (a.product?.price || 0) * (a.quantity || 1);
-        const totalB = (b.product?.price || 0) * (b.quantity || 1);
+        const totalA = getOrderProductMeta(a).subtotalBilled || 0;
+        const totalB = getOrderProductMeta(b).subtotalBilled || 0;
         return totalA - totalB;
       }
       // default: newest first (latest orders)
@@ -372,6 +376,7 @@ const OrderDashboardPage = () => {
   const renderOrderCard = (order) => {
     const formattedInvoice = (order.invoiceNumber || 'INV-TEMP').replace('AJh/2027', 'AJh/2026');
     const orderWithCorrectInvoice = { ...order, invoiceNumber: formattedInvoice };
+    const meta = getOrderProductMeta(order);
 
     return (
       <div
@@ -404,29 +409,76 @@ const OrderDashboardPage = () => {
         <div className="grid grid-cols-2 gap-3 mb-4">
           <div className="bg-amber-50/80 rounded-2xl p-3 border border-amber-200/60">
             <p className="text-[10px] font-bold text-amber-700 uppercase tracking-wider">Honey Jar</p>
-            <p className="font-extrabold text-amber-950 text-sm truncate">
-              {order.product?.name || 'Artisanal Honey'}
+            <p className="font-extrabold text-amber-950 text-sm truncate" title={meta.name}>
+              {meta.name}
+            </p>
+          </div>
+          <div className="bg-yellow-50/90 rounded-2xl p-3 border border-amber-300/70">
+            <p className="text-[10px] font-bold text-amber-700 uppercase tracking-wider">🌼 Flavour</p>
+            <p className="font-extrabold text-amber-950 text-sm truncate" title={meta.flavour}>
+              {meta.flavour}
             </p>
           </div>
           <div className="bg-amber-50/80 rounded-2xl p-3 border border-amber-200/60">
             <p className="text-[10px] font-bold text-amber-700 uppercase tracking-wider">Quantity</p>
             <p className="font-extrabold text-amber-950 text-sm">
-              × {order.quantity || 1}
+              × {meta.quantity} {meta.quantity > 1 ? 'Jars' : 'Jar'}
             </p>
+          </div>
+          <div className="bg-yellow-50/90 rounded-2xl p-3 border border-amber-300/70">
+            <p className="text-[10px] font-bold text-amber-700 uppercase tracking-wider">⚖️ Jar Weight</p>
+            <p className="font-extrabold text-amber-950 text-sm">
+              {meta.jarWeightLabel}
+            </p>
+            {meta.quantity > 1 && meta.totalWeightLabel && (
+              <p className="text-[10px] font-bold text-amber-700 mt-0.5">
+                Total Weight: {meta.totalWeightLabel}
+              </p>
+            )}
           </div>
           <div className="bg-amber-50/80 rounded-2xl p-3 border border-amber-200/60">
             <p className="text-[10px] font-bold text-amber-700 uppercase tracking-wider">Unit Price</p>
             <p className="font-extrabold text-amber-950 text-sm">
-              ₹{order.product?.price || 0}
+              {meta.unitPrice !== null ? `₹${meta.unitPrice}` : 'Cart Bundle'}
             </p>
           </div>
           <div className="bg-orange-100/70 rounded-2xl p-3 border border-orange-200">
             <p className="text-[10px] font-bold text-orange-800 uppercase tracking-wider">Total Billed</p>
             <p className="font-black text-orange-950 text-sm">
-              ₹{(order.product?.price || 0) * (order.quantity || 1)}
+              ₹{meta.subtotalBilled}
             </p>
+            {meta.paidTotal !== null && meta.paidTotal !== meta.subtotalBilled && (
+              <p className="text-[10px] font-bold text-orange-800/80 mt-0.5">
+                Paid: ₹{meta.paidTotal}
+              </p>
+            )}
           </div>
         </div>
+
+        {/* Multi-Item Cart Breakdown (if multiple flavours/weights ordered together) */}
+        {meta.items && meta.items.length > 1 && (
+          <div className="bg-amber-50/70 rounded-2xl p-3 mb-4 border border-amber-200/80 space-y-1.5">
+            <p className="text-[10px] font-black text-amber-800 uppercase tracking-wider">
+              🍯 Ordered Items Breakdown ({meta.items.length})
+            </p>
+            <div className="space-y-1 divide-y divide-amber-200/50">
+              {meta.items.map((it, idx) => {
+                const itWeight = parseProductWeight(it);
+                return (
+                  <div key={idx} className="pt-1 first:pt-0 flex items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-amber-950 truncate">
+                      {it.quantity || 1} × {it.flavour || it.name}
+                      {itWeight.jarLabel ? ` (${itWeight.jarLabel})` : ''}
+                    </span>
+                    <span className="font-black text-amber-900 flex-shrink-0">
+                      ₹{it.totalprice ?? (it.price || 0) * (it.quantity || 1)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Customer Information */}
         <div className="bg-white/80 rounded-2xl p-4 mb-4 border border-amber-100 space-y-2 text-xs text-gray-700">

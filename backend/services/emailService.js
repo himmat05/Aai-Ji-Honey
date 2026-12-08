@@ -760,19 +760,32 @@ const notifyAdminNewOrder = async ({ order, items = null, coupon = null, couponD
     !String(order.paymentId).toLowerCase().includes('cod') &&
     !String(order.paymentId).toLowerCase().includes('cash');
 
+  const formatJarWeight = (w, u) => {
+    if (w === undefined || w === null || w === '') return '';
+    const num = Number(w);
+    if (isNaN(num) || num <= 0) return '';
+    return `${num}${u === 'kg' ? 'kg' : 'g'}`;
+  };
+
   const itemList = Array.isArray(items) && items.length > 0 ? items : null;
   const itemsHtml = itemList
     ? `<ul style="margin: 0; padding-left: 18px;">${itemList
         .map((it) => {
           const linePrice = it.totalprice !== undefined ? Number(it.totalprice) : (Number(it.price) || 0) * (parseInt(it.quantity, 10) || 1);
+          const wLabel = formatJarWeight(it.weight, it.weightUnit);
+          const metaParts = [it.flavour, wLabel ? `${wLabel} jar` : null].filter(Boolean);
           return `<li style="margin-bottom: 6px;"><strong>${escapeHtml(it.name || 'Honey Product')}</strong>${
-            it.flavour ? ` (${escapeHtml(it.flavour)})` : ''
+            metaParts.length > 0 ? ` (${escapeHtml(metaParts.join(' • '))})` : ''
           } &times; ${escapeHtml(it.quantity || 1)} &mdash; <strong>${formatInr(linePrice)}</strong></li>`;
         })
         .join('')}</ul>`
-    : `<p style="margin: 0;"><strong>${escapeHtml(prod.name || 'Aai Ji Honey Order')}</strong>${
-        prod.flavour ? ` (${escapeHtml(prod.flavour)})` : ''
-      } &times; ${escapeHtml(qty)}</p>`;
+    : (() => {
+        const wLabel = formatJarWeight(prod.weight, prod.weightUnit);
+        const metaParts = [prod.flavour, wLabel ? `${wLabel} jar` : null].filter(Boolean);
+        return `<p style="margin: 0;"><strong>${escapeHtml(prod.name || 'Aai Ji Honey Order')}</strong>${
+          metaParts.length > 0 ? ` (${escapeHtml(metaParts.join(' • '))})` : ''
+        } &times; ${escapeHtml(qty)}</p>`;
+      })();
 
   const appliedCoupon = coupon || prod.coupon;
   const discountVal = Number(couponDiscount || prod.couponDiscount || 0);
@@ -780,9 +793,17 @@ const notifyAdminNewOrder = async ({ order, items = null, coupon = null, couponD
 
   const plainItems = itemList
     ? itemList
-        .map((it) => `  * ${it.name || 'Honey'}${it.flavour ? ` (${it.flavour})` : ''} x${it.quantity || 1} - ${formatInr(it.totalprice ?? (Number(it.price) || 0) * (it.quantity || 1))}`)
+        .map((it) => {
+          const wLabel = formatJarWeight(it.weight, it.weightUnit);
+          const metaParts = [it.flavour, wLabel ? `${wLabel} jar` : null].filter(Boolean);
+          return `  * ${it.name || 'Honey'}${metaParts.length > 0 ? ` (${metaParts.join(' • ')})` : ''} x${it.quantity || 1} - ${formatInr(it.totalprice ?? (Number(it.price) || 0) * (it.quantity || 1))}`;
+        })
         .join('\n')
-    : `  * ${prod.name || 'Honey Product'}${prod.flavour ? ` (${prod.flavour})` : ''} x${qty}`;
+    : (() => {
+        const wLabel = formatJarWeight(prod.weight, prod.weightUnit);
+        const metaParts = [prod.flavour, wLabel ? `${wLabel} jar` : null].filter(Boolean);
+        return `  * ${prod.name || 'Honey Product'}${metaParts.length > 0 ? ` (${metaParts.join(' • ')})` : ''} x${qty}`;
+      })();
 
   return sendAdminAlertEmail({
     subject: `🛒 [New Order] ${order.invoiceNumber || 'Order'} (${formatInr(totalAmount)}) — ${order.name}`,

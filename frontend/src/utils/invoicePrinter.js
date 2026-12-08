@@ -1,3 +1,5 @@
+import { getOrderProductMeta } from './formatters';
+
 /**
  * Tax Invoice Printer Utility
  * Opens a print-friendly invoice window formatted for Aai Ji Honey
@@ -8,13 +10,20 @@ export const printTaxInvoice = (order) => {
     return;
   }
 
-  const deliveryFee = (order.product?.price * order.quantity) < 990 ? 100 : 0;
-  const ptFee = (order.product?.price * order.quantity * 0.0236).toFixed(2);
+  const meta = getOrderProductMeta(order);
+  const effectiveUnitPrice = meta.unitPrice ?? meta.subtotalBilled;
+  const baseLineTotal = meta.unitPrice !== null ? meta.unitPrice * meta.quantity : meta.subtotalBilled;
+  const deliveryFee = baseLineTotal < 990 ? 100 : 0;
+  const ptFee = (baseLineTotal * 0.0236).toFixed(2);
   const total = (
     parseFloat(ptFee) +
     deliveryFee +
-    (order.product?.price * order.quantity)
+    baseLineTotal
   ).toFixed(2);
+
+  const itemDescription = `${meta.name} — ${meta.flavour}${
+    meta.jarWeightLabel && meta.jarWeightLabel !== 'Standard Pack' ? ` (${meta.jarWeightLabel})` : ''
+  }`;
 
   const printWindow = window.open('', '', 'width=900,height=700');
   if (!printWindow) {
@@ -98,11 +107,11 @@ export const printTaxInvoice = (order) => {
               <tbody>
                 <tr>
                   <td class="center">1</td>
-                  <td>${order.product?.name || 'Pure Honey'}</td>
+                  <td>${itemDescription}</td>
                   <td class="center">0409</td>
-                  <td class="center">${order.quantity}</td>
-                  <td class="center">${order.product?.price}</td>
-                  <td class="center">${order.product?.price * order.quantity}</td>
+                  <td class="center">${meta.quantity}${meta.totalWeightLabel ? ` (${meta.totalWeightLabel})` : ''}</td>
+                  <td class="center">${effectiveUnitPrice}</td>
+                  <td class="center">${baseLineTotal}</td>
                 </tr>
                 <tr>
                   <td colspan="4"></td>

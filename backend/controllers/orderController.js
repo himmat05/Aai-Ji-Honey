@@ -29,6 +29,7 @@ const createOrder = async (req, res, next) => {
       address: stripHtml(address).slice(0, 500),
       quantity: Math.max(1, Math.min(100, parseInt(quantity, 10) || 1)),
       product: typeof product === 'object' && product !== null ? product : {},
+      items: Array.isArray(req.body.items) ? req.body.items : null,
       paymentId: paymentId ? stripHtml(paymentId).slice(0, 100) : null,
       status: 'Pending',
     };
