@@ -275,14 +275,22 @@ const OrderModal = ({ product = null, initialQuantity = 1, isCartCheckout = fals
                 product: isCartCheckout
                   ? {
                       name: `Cart Checkout (${cart.itemCount} Jars)`,
+                      subtotal: totalSubtotal,
+                      shipping: totalShipping,
+                      tax: totalTax,
                       totalprice: totalPayable,
                       itemsCount: cart.itemCount,
                       flavour: Array.from(new Set(cartItems.map((i) => i.flavour).filter(Boolean))).join(', '),
+                      coupon: activeAppliedCoupon?.code || null,
+                      couponDiscount: appliedCouponDiscount || 0,
                     }
                   : {
                       id: activeProduct._id || activeProduct.id,
                       name: activeProduct.name,
                       price: activeProduct.price,
+                      subtotal: totalSubtotal,
+                      shipping: totalShipping,
+                      tax: totalTax,
                       totalprice: totalPayable,
                       image: activeProduct.image,
                       flavour: activeProduct.flavour,

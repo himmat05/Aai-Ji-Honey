@@ -93,6 +93,10 @@ const parseFlavourFromName = (name) => {
   return cleaned;
 };
 
+export const FREE_SHIPPING_THRESHOLD = 999;
+export const STANDARD_DELIVERY_FEE = 50;
+export const GST_RATE = 0.05;
+
 /**
  * Normalize complete product metadata (flavour, jar weight, total weight, billing, items)
  * for any order (Buy Now, Multi-item Cart Checkout, or legacy historical orders).
@@ -139,14 +143,49 @@ export const getOrderProductMeta = (order) => {
     }
   }
 
-  // 3. Billing Resolution
+  // 3. Billing Resolution (Aligned 100% with Checkout & Razorpay calculation)
   const hasUnitPrice = prod.price !== undefined && prod.price !== null && Number(prod.price) > 0;
   const unitPrice = hasUnitPrice
     ? Number(prod.price)
     : items && items.length === 1 && items[0].price
     ? Number(items[0].price)
     : null;
-  const subtotalBilled = unitPrice !== null ? unitPrice * qty : Number(prod.totalprice || 0);
+
+  const itemsSum = items
+    ? items.reduce((sum, it) => {
+        const itQty = Math.max(1, parseInt(it.quantity, 10) || 1);
+        const line =
+          it.totalprice !== undefined && it.totalprice !== null
+            ? Number(it.totalprice)
+            : (Number(it.price) || 0) * itQty;
+        return sum + line;
+      }, 0)
+    : null;
+
+  const subtotalBilled =
+    prod.subtotal !== undefined && prod.subtotal !== null
+      ? Number(prod.subtotal)
+      : unitPrice !== null
+      ? unitPrice * qty
+      : itemsSum !== null
+      ? itemsSum
+      : Number(prod.totalprice || 0);
+
+  const couponCode = prod.coupon || null;
+  const couponDiscount = Math.max(0, Number(prod.couponDiscount || 0));
+  const taxableAmount = Math.max(0, subtotalBilled - couponDiscount);
+  const deliveryFee =
+    prod.shipping !== undefined && prod.shipping !== null
+      ? Number(prod.shipping)
+      : subtotalBilled === 0 || subtotalBilled >= FREE_SHIPPING_THRESHOLD
+      ? 0
+      : STANDARD_DELIVERY_FEE;
+  const gstAmount =
+    prod.tax !== undefined && prod.tax !== null
+      ? Number(prod.tax)
+      : Math.round(taxableAmount * GST_RATE);
+  const computedTotal = Math.max(0, Math.round(taxableAmount + deliveryFee + gstAmount));
+
   const paidTotal =
     prod.totalprice !== undefined && prod.totalprice !== null ? Number(prod.totalprice) : null;
 
@@ -158,6 +197,12 @@ export const getOrderProductMeta = (order) => {
     totalWeightLabel,
     unitPrice,
     subtotalBilled,
+    couponCode,
+    couponDiscount,
+    taxableAmount,
+    deliveryFee,
+    gstAmount,
+    computedTotal,
     paidTotal,
     items,
   };

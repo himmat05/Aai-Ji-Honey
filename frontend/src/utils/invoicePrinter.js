@@ -1,4 +1,4 @@
-import { getOrderProductMeta } from './formatters';
+import { getOrderProductMeta, parseProductWeight, formatTotalGrams } from './formatters';
 
 /**
  * Tax Invoice Printer Utility
@@ -11,19 +11,75 @@ export const printTaxInvoice = (order) => {
   }
 
   const meta = getOrderProductMeta(order);
-  const effectiveUnitPrice = meta.unitPrice ?? meta.subtotalBilled;
-  const baseLineTotal = meta.unitPrice !== null ? meta.unitPrice * meta.quantity : meta.subtotalBilled;
-  const deliveryFee = baseLineTotal < 990 ? 100 : 0;
-  const ptFee = (baseLineTotal * 0.0236).toFixed(2);
-  const total = (
-    parseFloat(ptFee) +
-    deliveryFee +
-    baseLineTotal
-  ).toFixed(2);
+  const hasMultipleItems = Array.isArray(meta.items) && meta.items.length > 1;
 
-  const itemDescription = `${meta.name} — ${meta.flavour}${
-    meta.jarWeightLabel && meta.jarWeightLabel !== 'Standard Pack' ? ` (${meta.jarWeightLabel})` : ''
-  }`;
+  const lineRowsHtml = hasMultipleItems
+    ? meta.items
+        .map((it, idx) => {
+          const itQty = Math.max(1, parseInt(it.quantity, 10) || 1);
+          const itWeight = parseProductWeight(it);
+          const itTotalWeight = itWeight.grams > 0 ? formatTotalGrams(itWeight.grams * itQty) : '';
+          const itDesc = `${it.name || 'Aai Ji Honey'}${it.flavour ? ` — ${it.flavour}` : ''}${
+            itWeight.jarLabel ? ` (${itWeight.jarLabel})` : ''
+          }`;
+          const itUnitPrice = Number(it.price || 0);
+          const itLineTotal =
+            it.totalprice !== undefined && it.totalprice !== null
+              ? Number(it.totalprice)
+              : itUnitPrice * itQty;
+
+          return `
+            <tr>
+              <td class="center">${idx + 1}</td>
+              <td>${itDesc}</td>
+              <td class="center">0409</td>
+              <td class="center">${itQty}${itTotalWeight ? ` (${itTotalWeight})` : ''}</td>
+              <td class="center">${itUnitPrice}</td>
+              <td class="center">${itLineTotal}</td>
+            </tr>
+          `;
+        })
+        .join('')
+    : (() => {
+        const effectiveUnitPrice = meta.unitPrice ?? meta.subtotalBilled;
+        const itemDescription = `${meta.name} — ${meta.flavour}${
+          meta.jarWeightLabel && meta.jarWeightLabel !== 'Standard Pack' ? ` (${meta.jarWeightLabel})` : ''
+        }`;
+        return `
+          <tr>
+            <td class="center">1</td>
+            <td>${itemDescription}</td>
+            <td class="center">0409</td>
+            <td class="center">${meta.quantity}${meta.totalWeightLabel ? ` (${meta.totalWeightLabel})` : ''}</td>
+            <td class="center">${effectiveUnitPrice}</td>
+            <td class="center">${meta.subtotalBilled}</td>
+          </tr>
+        `;
+      })();
+
+  const subtotalRowHtml = hasMultipleItems
+    ? `
+      <tr>
+        <td colspan="4"></td>
+        <td><strong>Subtotal ₹</strong></td>
+        <td class="center">${meta.subtotalBilled}</td>
+      </tr>
+    `
+    : '';
+
+  const discountRowHtml =
+    meta.couponDiscount > 0
+      ? `
+        <tr style="color: #065f46;">
+          <td colspan="4"></td>
+          <td><strong>Discount${meta.couponCode ? ` (${meta.couponCode})` : ''} ₹</strong></td>
+          <td class="center">-${meta.couponDiscount}</td>
+        </tr>
+      `
+      : '';
+
+  const deliveryDisplay = meta.deliveryFee === 0 ? '0 (FREE)' : meta.deliveryFee;
+  const finalTotal = meta.computedTotal;
 
   const printWindow = window.open('', '', 'width=900,height=700');
   if (!printWindow) {
@@ -105,28 +161,23 @@ export const printTaxInvoice = (order) => {
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td class="center">1</td>
-                  <td>${itemDescription}</td>
-                  <td class="center">0409</td>
-                  <td class="center">${meta.quantity}${meta.totalWeightLabel ? ` (${meta.totalWeightLabel})` : ''}</td>
-                  <td class="center">${effectiveUnitPrice}</td>
-                  <td class="center">${baseLineTotal}</td>
-                </tr>
+                ${lineRowsHtml}
+                ${subtotalRowHtml}
+                ${discountRowHtml}
                 <tr>
                   <td colspan="4"></td>
-                  <td><strong>Pt fee ₹</strong></td>
-                  <td class="center">${ptFee}</td>
+                  <td><strong>GST (5%) ₹</strong></td>
+                  <td class="center">${meta.gstAmount}</td>
                 </tr>
                 <tr>
                   <td colspan="4"></td>
                   <td><strong>Delivery ₹</strong></td>
-                  <td class="center">${deliveryFee}</td>
+                  <td class="center">${deliveryDisplay}</td>
                 </tr>
                 <tr style="background-color: #fef08a;">
                   <td colspan="4"></td>
                   <td><strong>Total ₹</strong></td>
-                  <td class="center"><strong>₹${total}</strong></td>
+                  <td class="center"><strong>₹${finalTotal}</strong></td>
                 </tr>
               </tbody>
             </table>
