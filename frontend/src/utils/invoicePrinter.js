@@ -81,6 +81,10 @@ export const printTaxInvoice = (order) => {
   const deliveryDisplay = meta.deliveryFee === 0 ? '0 (FREE)' : meta.deliveryFee;
   const finalTotal = meta.computedTotal;
 
+  const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+  const logoUrl = `${origin}/favicon.ico`;
+  const signatureUrl = `${origin}/Signature.png`;
+
   const printWindow = window.open('', '', 'width=900,height=700');
   if (!printWindow) {
     alert('Please allow popups to print the invoice.');
@@ -120,8 +124,8 @@ export const printTaxInvoice = (order) => {
                 <p style="margin:2px 0;">+91 9887918251</p>
               </div>
             </div>
-            <div class="center" style="display: flex; align-items: center; justify-content: center; gap: 10px; margin: 6px 0;">
-              <img src="/Aai ji honey.jpg" alt="Logo" style="max-width: 70px; height: auto; border-radius: 50%;" />
+            <div class="center" style="display: flex; align-items: center; justify-content: center; gap: 12px; margin: 8px 0;">
+              <img src="${logoUrl}" alt="Aai Ji Honey Logo" style="width: 68px; height: 68px; object-fit: cover; border-radius: 50%; border: 2px solid #92400e; background-color: #ffffff; padding: 2px;" />
               <h1 style="font-size: 2.2rem; margin: 0; color: #92400e;">Aai Ji Honey</h1>
             </div>
             <div style="font-size: 13px; line-height: 1.4;">
@@ -192,7 +196,7 @@ export const printTaxInvoice = (order) => {
               </ul>
             </div>
             <div style="text-align:right;">
-              <img src="/Signature.png" alt="Signature" style="max-height: 50px; width: auto;" />
+              <img src="${signatureUrl}" alt="Signature" style="max-height: 50px; width: auto;" />
               <h4 style="margin: 4px 0;"><strong>For - Aai Ji Honey</strong></h4>
               <p style="margin: 0; font-size: 13px;">Authorized Signature</p>
             </div>
@@ -203,9 +207,36 @@ export const printTaxInvoice = (order) => {
   `);
 
   printWindow.document.close();
-  printWindow.onload = () => {
+
+  const triggerPrint = () => {
+    if (printWindow.__printed) return;
+    printWindow.__printed = true;
     printWindow.focus();
     printWindow.print();
-    printWindow.close();
+    printWindow.onafterprint = () => {
+      try {
+        printWindow.close();
+      } catch (e) {}
+    };
   };
+
+  const imgs = Array.from(printWindow.document.images || []);
+  if (imgs.length === 0) {
+    triggerPrint();
+  } else {
+    let settled = 0;
+    const onSettled = () => {
+      settled += 1;
+      if (settled >= imgs.length) triggerPrint();
+    };
+    imgs.forEach((img) => {
+      if (img.complete) {
+        onSettled();
+      } else {
+        img.addEventListener('load', onSettled, { once: true });
+        img.addEventListener('error', onSettled, { once: true });
+      }
+    });
+    setTimeout(triggerPrint, 1200);
+  }
 };
